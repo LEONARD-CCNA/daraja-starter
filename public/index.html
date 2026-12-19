@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pay with M-Pesa</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body data-demo-phone="">
+  <main class="stage">
+    <section class="receipt" aria-labelledby="shop">
+      <header class="receipt-head">
+        <h1 id="shop">Kibanda Coffee</h1>
+        <p>Order 1042, Moi Avenue, Nairobi</p>
+      </header>
+
+      <ul class="lines" aria-label="Your order">
+        <li><span>Kenya AA beans, 250 g</span><span class="leader" aria-hidden="true"></span><span class="num">1</span></li>
+        <li><span>Delivery</span><span class="leader" aria-hidden="true"></span><span class="num">0</span></li>
+      </ul>
+      <p class="total"><span>Total</span><span class="num"><small>KES</small> <span id="total">1</span></span></p>
+      <p class="sandbox-note">A demo order for KES 1.</p>
+
+      <form id="pay" novalidate>
+        <label for="phone">M-Pesa phone number</label>
+        <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="0712 345 678" required aria-describedby="phone-hint phone-error">
+        <p id="phone-hint" class="hint">You'll get a prompt on this phone to enter your M-Pesa PIN.</p>
+        <p id="phone-error" class="error" role="alert" hidden></p>
+        <button type="submit" id="pay-button">Send the M-Pesa prompt</button>
+      </form>
+
+      <div id="status" class="status" role="status" aria-live="polite" hidden>
+        <p class="status-title" id="status-title"></p>
+        <p class="status-text" id="status-text"></p>
+        <dl class="status-facts" id="status-facts" hidden>
+          <div><dt>M-Pesa receipt</dt><dd id="receipt"></dd></div>
+          <div><dt>Paid from</dt><dd id="paid-from"></dd></div>
+        </dl>
+        <button type="button" id="again" class="secondary" hidden>Try again</button>
+      </div>
+    </section>
+
+    <aside class="phone" id="demo-phone" hidden aria-labelledby="phone-label">
+      <p class="phone-label" id="phone-label">Pretend phone, for the demo</p>
+      <div class="handset">
+        <div class="screen" id="screen">
+          <p class="idle" id="idle">No prompt yet. Send one from the checkout.</p>
+          <div class="prompt" id="prompt" hidden>
+            <p id="prompt-text"></p>
+            <p class="pin" aria-hidden="true">PIN&nbsp;&nbsp;&bull;&bull;&bull;&bull;</p>
+            <div class="answers">
+              <button type="button" data-action="pay">Enter PIN and pay</button>
+              <button type="button" data-action="cancel" class="secondary">Cancel</button>
+            </div>
+            <details>
+              <summary>Other endings</summary>
+              <div class="answers">
+                <button type="button" data-action="wrong-pin" class="secondary">Wrong PIN</button>
+                <button type="button" data-action="insufficient" class="secondary">Not enough money</button>
+                <button type="button" data-action="unreachable" class="secondary">Phone unreachable</button>
+              </div>
+            </details>
+          </div>
+        </div>
+      </div>
+      <p class="phone-note">Leave a prompt unanswered to see it time out after a minute.</p>
+    </aside>
+  </main>
+  <script src="/app.js" type="module"></script>
+</body>
+</html>

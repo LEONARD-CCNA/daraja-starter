@@ -1,0 +1,20 @@
+{
+  "name": "daraja-starter",
+  "version": "1.0.0",
+  "description": "A small, careful starting point for taking M-Pesa payments with Safaricom's Daraja API: STK Push, callbacks you can trust, and payments that settle even when a callback never arrives.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/main.ts",
+    "demo": "node --disable-warning=ExperimentalWarning src/demo.ts",
+    "test": "node --disable-warning=ExperimentalWarning --test --test-reporter=spec test/*.test.ts",
+    "typecheck": "tsc"
+  },
+  "devDependencies": {
+    "@types/node": "^22.18.0",
+    "typescript": "^6.0.0"
+  }
+}

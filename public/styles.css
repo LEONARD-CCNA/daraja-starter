@@ -1,0 +1,156 @@
+:root {
+  --ground: #e4e9e5;
+  --paper: #ffffff;
+  --ink: #17211b;
+  --muted: #56625a;
+  --rule: #c9d1cb;
+  --accent: #0b5d4f;
+  --accent-ink: #ffffff;
+  --warn: #8a5a00;
+  --bad: #a3261b;
+  --till: ui-monospace, "SFMono-Regular", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace;
+  --text: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--ground);
+  color: var(--ink);
+  font: 16px/1.5 var(--text);
+}
+
+.stage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 40px;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 48px 20px 64px;
+}
+
+/* The checkout is a till receipt: monospaced lines, dotted leaders, a torn bottom edge. */
+.receipt {
+  width: min(100%, 400px);
+  background: var(--paper);
+  padding: 32px 28px 44px;
+  box-shadow: 0 1px 0 var(--rule), 0 18px 40px -24px rgba(23, 33, 27, 0.35);
+  -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 16px 100%;
+          mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 16px 100%;
+}
+
+.receipt-head { text-align: center; border-bottom: 1px dashed var(--rule); padding-bottom: 16px; margin-bottom: 16px; }
+.receipt-head h1 { font: 700 1.35rem/1.2 var(--till); letter-spacing: 0.02em; margin: 0 0 4px; }
+.receipt-head p { margin: 0; color: var(--muted); font: 0.85rem/1.4 var(--till); }
+
+.lines { list-style: none; margin: 0; padding: 0; font: 0.95rem/1.6 var(--till); }
+.lines li { display: flex; align-items: baseline; gap: 6px; }
+.leader { flex: 1; border-bottom: 1px dotted var(--muted); transform: translateY(-4px); }
+.num { font-variant-numeric: tabular-nums; }
+
+.total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 14px 0 6px;
+  padding-top: 12px;
+  border-top: 2px solid var(--ink);
+  font: 700 1.05rem/1.2 var(--till);
+}
+.total .num { font-size: 2rem; }
+.total small { font-size: 0.9rem; font-weight: 400; color: var(--muted); }
+
+.sandbox-note { margin: 0 0 24px; color: var(--muted); font-size: 0.85rem; }
+
+label { display: block; font-weight: 600; margin-bottom: 6px; }
+
+input {
+  width: 100%;
+  font: 1.15rem/1.3 var(--till);
+  padding: 12px 14px;
+  border: 1.5px solid var(--muted);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--ink);
+}
+input:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+input[aria-invalid="true"] { border-color: var(--bad); }
+
+.hint { margin: 6px 0 0; color: var(--muted); font-size: 0.875rem; }
+.error { margin: 6px 0 0; color: var(--bad); font-size: 0.9rem; font-weight: 600; }
+
+button {
+  font: 600 1rem/1.2 var(--text);
+  padding: 14px 18px;
+  border-radius: 6px;
+  border: 1.5px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+  cursor: pointer;
+}
+form button { width: 100%; margin-top: 18px; }
+button.secondary { background: transparent; color: var(--accent); }
+button:disabled { opacity: 0.6; cursor: progress; }
+button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+.status { border-top: 1px dashed var(--rule); padding-top: 18px; }
+.status-title { margin: 0; font: 700 1.4rem/1.2 var(--text); }
+.status-text { margin: 6px 0 0; color: var(--muted); }
+.status[data-state="pending"] .status-title::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 10px;
+  border-radius: 50%;
+  background: var(--warn);
+  vertical-align: 2px;
+  animation: blink 1.4s ease-in-out infinite;
+}
+.status[data-state="paid"] .status-title { color: var(--accent); }
+.status[data-state="failed"] .status-title,
+.status[data-state="cancelled"] .status-title,
+.status[data-state="timed_out"] .status-title { color: var(--bad); }
+.status[data-state="review"] .status-title { color: var(--warn); }
+.status #again { margin-top: 16px; }
+
+.status-facts { margin: 16px 0 0; font-family: var(--till); }
+.status-facts div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px dotted var(--rule); }
+.status-facts dt { color: var(--muted); }
+.status-facts dd { margin: 0; font-weight: 700; letter-spacing: 0.04em; }
+
+@keyframes blink { 50% { opacity: 0.25; } }
+
+/* The pretend phone. */
+.phone { width: min(100%, 300px); }
+.phone-label { margin: 0 0 10px; font-weight: 600; color: var(--muted); text-align: center; }
+.handset {
+  background: #1c2420;
+  border-radius: 34px;
+  padding: 44px 14px 54px;
+  box-shadow: inset 0 0 0 2px #2f3a34;
+}
+.screen {
+  min-height: 300px;
+  background: #f2f4f1;
+  border-radius: 8px;
+  padding: 18px 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.idle { margin: 0; color: var(--muted); text-align: center; font-size: 0.9rem; }
+.prompt p { margin: 0 0 12px; font-size: 0.98rem; }
+.pin { font-family: var(--till); padding: 10px; background: #fff; border: 1px solid var(--rule); border-radius: 4px; }
+.answers { display: grid; gap: 8px; }
+.answers button { padding: 10px 12px; font-size: 0.92rem; }
+details { margin-top: 10px; }
+summary { cursor: pointer; color: var(--accent); font-weight: 600; font-size: 0.9rem; margin-bottom: 8px; }
+.phone-note { margin: 12px 0 0; color: var(--muted); font-size: 0.85rem; text-align: center; }
+
+@media (prefers-reduced-motion: reduce) {
+  .status[data-state="pending"] .status-title::before { animation: none; }
+}

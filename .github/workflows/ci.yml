@@ -1,0 +1,38 @@
+name: ci
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    name: Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["22", "24"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm install --no-audit --no-fund
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Test
+        run: npm test
+      - name: The demo starts and takes a payment
+        run: |
+          npm run demo > demo.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf localhost:3000/health > /dev/null && break; sleep 1; done
+          id=$(curl -sf -X POST localhost:3000/payments -H 'Content-Type: application/json' \
+            -d '{"phone":"0708374149","amount":1}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).id')
+          checkout=$(curl -sf localhost:4001/phone/prompts | node -pe 'JSON.parse(require("fs").readFileSync(0))[0].checkoutRequestId')
+          curl -sf -X POST localhost:4001/phone/respond -d "{\"checkoutRequestId\":\"$checkout\",\"action\":\"pay\"}"
+          for i in $(seq 1 20); do
+            status=$(curl -sf localhost:3000/payments/$id | node -pe 'JSON.parse(require("fs").readFileSync(0)).status')
+            [ "$status" = paid ] && break; sleep 0.5
+          done
+          cat demo.log
+          test "$status" = paid
