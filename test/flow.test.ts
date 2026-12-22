@@ -219,3 +219,55 @@ test("the checkout page is sent with a strict content security policy", async (t
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
   assert.equal((await fetch(`${h.url}/payments/not-a-real-id`)).status, 404);
 });
+
+test("a push with no answer never says 'no payment was taken', and its late callback still settles it", async (t) => {
+  const h = await harness({ VERIFY_CALLBACKS: "true" });
+  t.after(() => h.close());
+  h.fake.dropAnswers = 1;
+  const started = await h.pay();
+  assert.equal(started.status, 502);
+  assert.match(started.body["error"], /can't tell whether the request reached your phone/);
+  const id = started.body["payment"]["id"] as string;
+  assert.equal(started.body["payment"]["status"], "review");
+  assert.equal((await h.pay()).status, 409, "a second prompt could charge the customer twice");
+
+  await h.fake.respond(onlyPrompt(h.fake), "pay");
+  const paid = await eventually(async () => {
+    const s = await h.status(id);
+    return s["status"] === "paid" && s;
+  });
+  assert.match(paid["receipt"], /^[A-Z0-9]{10}$/);
+});
+
+test("a callback for an unknown prompt isn't matched to a payment it doesn't fit", async (t) => {
+  const h = await harness();
+  t.after(() => h.close());
+  h.fake.dropAnswers = 1;
+  const { body } = await h.pay({ amount: 5 });
+  await h.fake.respond(onlyPrompt(h.fake), "pay", { paidAmount: 4 });
+  await eventually(() => h.store.callbacks()[0]?.outcome === "unknown payment");
+  assert.equal((await h.status(body["payment"]["id"]))["status"], "review");
+});
+
+test("a callback that beats Daraja's own answer to the push is matched", async (t) => {
+  const h = await harness();
+  t.after(() => h.close());
+  const p = h.store.create({ phone: PHONE, amount: 7, accountReference: "A", description: "B" }); // sent, not yet answered
+  const outcome = await h.service.handleCallback(JSON.stringify({ Body: { stkCallback: {
+    MerchantRequestID: "m-1", CheckoutRequestID: "ws_CO_early", ResultCode: 0, ResultDesc: "ok",
+    CallbackMetadata: { Item: [{ Name: "Amount", Value: 7 }, { Name: "MpesaReceiptNumber", Value: "TLK0000001" },
+      { Name: "PhoneNumber", Value: Number(PHONE) }] } } } }), "127.0.0.1");
+  assert.equal(outcome, "paid");
+  h.store.accepted(p.id, "ws_CO_early", "m-1"); // the answer arrives afterwards
+  assert.equal(h.store.get(p.id)!.status, "paid");
+});
+
+test("if no token could be fetched, no prompt was sent and trying again is safe", async (t) => {
+  const h = await harness();
+  t.after(() => h.close());
+  await h.fake.stop();
+  const { status, body } = await h.pay();
+  assert.equal(status, 502);
+  assert.match(body["error"], /no prompt was sent/);
+  assert.equal(body["payment"]["status"], "failed");
+});

@@ -19,6 +19,17 @@ export class DarajaError extends Error {
   }
 }
 
+/**
+ * The push was sent but no answer came back. It may or may not have reached the customer's phone, so nobody should
+ * be told that no money will move.
+ */
+export class NoAnswerError extends Error {
+  constructor(cause: unknown) {
+    super(`Daraja didn't answer: ${cause instanceof Error ? cause.message : String(cause)}`);
+    this.name = "NoAnswerError";
+  }
+}
+
 /** Daraja's error code while a prompt is still open: on a push, "unable to lock subscriber"; on a query, "being processed". */
 export const STILL_PROCESSING = "500.001.1001";
 
@@ -129,7 +140,25 @@ export class DarajaClient {
 
   /** Sends the PIN prompt. Acceptance only means the prompt was sent; the result comes later, by callback. */
   async stkPush(request: StkPushRequest): Promise<StkPushAccepted> {
-    const body = await this.#post("/mpesa/stkpush/v1/processrequest", {
+    await this.token(); // Asked for first, so if this fails we know for certain that no prompt was sent.
+    let body: Json;
+    try {
+      body = await this.#pushRequest(request);
+    } catch (error) {
+      throw error instanceof DarajaError ? error : new NoAnswerError(error);
+    }
+    if (String(body["ResponseCode"]) !== "0") {
+      throw new DarajaError(String(body["ResponseDescription"] ?? "Daraja did not accept the request."), 200, undefined, body);
+    }
+    return {
+      merchantRequestId: String(body["MerchantRequestID"]),
+      checkoutRequestId: String(body["CheckoutRequestID"]),
+      customerMessage: String(body["CustomerMessage"] ?? ""),
+    };
+  }
+
+  #pushRequest(request: StkPushRequest): Promise<Json> {
+    return this.#post("/mpesa/stkpush/v1/processrequest", {
       ...this.#auth(),
       TransactionType: this.#config.transactionType,
       Amount: request.amount,
@@ -140,14 +169,6 @@ export class DarajaClient {
       AccountReference: request.accountReference,
       TransactionDesc: request.description,
     });
-    if (String(body["ResponseCode"]) !== "0") {
-      throw new DarajaError(String(body["ResponseDescription"] ?? "Daraja did not accept the request."), 200, undefined, body);
-    }
-    return {
-      merchantRequestId: String(body["MerchantRequestID"]),
-      checkoutRequestId: String(body["CheckoutRequestID"]),
-      customerMessage: String(body["CustomerMessage"] ?? ""),
-    };
   }
 
   /** Asks Daraja how a prompt ended. "pending" while the customer still has it open. */

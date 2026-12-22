@@ -7,7 +7,7 @@
  */
 import type { Config } from "./config.ts";
 import { callbackUrl } from "./config.ts";
-import { DarajaError, STILL_PROCESSING } from "./daraja.ts";
+import { DarajaError, NoAnswerError, STILL_PROCESSING } from "./daraja.ts";
 import type { DarajaClient, StkQueryResult } from "./daraja.ts";
 import { CallbackError, parseCallback } from "./callback.ts";
 import type { StkCallback } from "./callback.ts";
@@ -32,6 +32,10 @@ export class PushFailed extends Error {
   }
 }
 
+/** What a customer is told when a push got no answer. Also used by the status page while the payment is held. */
+export const UNANSWERED =
+  "M-Pesa didn't answer in time, so we can't tell whether the request reached your phone. If a prompt appears, you can pay it. Don't start another payment for a few minutes.";
+
 export type Logger = (message: string) => void;
 
 /** What each STK result code means for the payment. Anything not listed is a failure. */
@@ -55,6 +59,8 @@ const REFERENCE = /^[A-Za-z0-9][A-Za-z0-9 #._-]*$/;
 const OPEN_PROMPT_SECONDS = 120;
 /** How long to wait for the callback before asking Daraja. Callbacks normally come within seconds. */
 const QUERY_AFTER_SECONDS = 30;
+/** How long a callback for a push Daraja never answered can still be matched to its payment. */
+const ORPHAN_SECONDS = 600;
 
 export class PaymentService {
   readonly #store: Store;
@@ -117,14 +123,19 @@ export class PaymentService {
       this.#log(`push sent: payment ${payment.id}, KES ${amount} to ${maskPhone(phone)}, ${accepted.checkoutRequestId}`);
       return this.#store.get(payment.id)!;
     } catch (error) {
+      if (error instanceof NoAnswerError) {
+        // The prompt may be on the customer's phone right now. Calling this "failed" would invite them to pay twice,
+        // so it's held, and a callback that turns up for it is matched in #findUnanswered.
+        this.#store.settle(payment.id, { status: "review", settledBy: "push", note: `${error.message}. A prompt may or may not have been sent.` });
+        this.#log(`push unanswered: payment ${payment.id}, ${maskPhone(phone)}: ${error.message}`);
+        throw new PushFailed(UNANSWERED, this.#store.get(payment.id)!);
+      }
       const busy = error instanceof DarajaError && error.code === STILL_PROCESSING;
       const message = busy
         ? "This phone already has an M-Pesa prompt open. Finish or cancel it, then try again."
         : error instanceof DarajaError
           ? `M-Pesa didn't accept the request: ${error.message}`
-          : "M-Pesa didn't answer in time. No payment was taken; try again.";
-      // With no answer we can't be certain Daraja didn't send the prompt. If a callback still comes for it, it
-      // arrives with a CheckoutRequestID we don't know and is kept in the callbacks table as "unknown payment".
+          : "We couldn't reach M-Pesa, so no prompt was sent. Try again."; // It failed while getting a token.
       this.#store.settle(payment.id, { status: "failed", settledBy: "push", note: String((error as Error).message ?? error) });
       this.#log(`push failed: payment ${payment.id}, ${maskPhone(phone)}: ${(error as Error).message}`);
       throw new PushFailed(message, this.#store.get(payment.id)!);
@@ -155,8 +166,21 @@ export class PaymentService {
     return outcome;
   }
 
+  /**
+   * A callback with an id we've never seen can belong to a push whose answer was lost, or is still on its way. It's
+   * matched only if exactly one such payment fits, by phone, amount and time, and then goes through every check a
+   * normal callback does.
+   */
+  #findUnanswered(cb: StkCallback): Payment | undefined {
+    if (cb.resultCode !== 0 || cb.phone === null || cb.amount === null) return undefined;
+    const since = new Date(this.#now().getTime() - ORPHAN_SECONDS * 1000);
+    const fits = this.#store.unanswered(cb.phone, cb.amount, since);
+    if (fits.length !== 1) return undefined;
+    return this.#store.adopt(fits[0]!.id, cb.checkoutRequestId, cb.merchantRequestId);
+  }
+
   async #settleFromCallback(cb: StkCallback): Promise<string> {
-    const payment = this.#store.byCheckoutId(cb.checkoutRequestId);
+    const payment = this.#store.byCheckoutId(cb.checkoutRequestId) ?? this.#findUnanswered(cb);
     if (!payment) return "unknown payment";
     if (payment.status !== "pending") return `already ${payment.status}`;
 

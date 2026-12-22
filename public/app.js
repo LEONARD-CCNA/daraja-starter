@@ -52,7 +52,8 @@ async function poll(id) {
     if (response.ok) {
       const payment = await response.json();
       showStatus(payment);
-      if (payment.status === "pending") polling = setTimeout(() => poll(id), POLL_MS);
+      // A payment held for review can still settle, if the callback turns up late.
+      if (payment.status === "pending" || payment.status === "review") polling = setTimeout(() => poll(id), POLL_MS);
       return;
     }
   } catch {
@@ -79,7 +80,7 @@ form.addEventListener("submit", async (event) => {
     if (!response.ok) {
       showStatus(body.payment ?? { status: "failed", message: body.error });
       if (body.payment) $("status-text").textContent = body.error;
-      if (body.payment?.status === "pending") poll(body.payment.id);
+      if (["pending", "review"].includes(body.payment?.status)) poll(body.payment.id);
       return;
     }
     showStatus(body);

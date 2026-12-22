@@ -14,7 +14,7 @@ import { timingSafeEqual } from "node:crypto";
 import { ACKNOWLEDGEMENT } from "./callback.ts";
 import type { Config } from "./config.ts";
 import { maskPhone } from "./phone.ts";
-import { ConflictError, PushFailed, ValidationError } from "./payments.ts";
+import { ConflictError, PushFailed, UNANSWERED, ValidationError } from "./payments.ts";
 import type { Logger, PaymentService } from "./payments.ts";
 import type { Payment, Status } from "./store.ts";
 
@@ -39,7 +39,7 @@ export function publicView(p: Payment): Record<string, unknown> {
   return {
     id: p.id,
     status: p.status,
-    message: MESSAGES[p.status],
+    message: p.status === "review" && p.settledBy === "push" ? UNANSWERED : MESSAGES[p.status],
     detail: p.status === "failed" && p.resultDesc ? p.resultDesc : null,
     amount: p.amount,
     phone: maskPhone(p.phone),

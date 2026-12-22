@@ -54,6 +54,8 @@ export class FakeDaraja {
   tokensIssued = 0;
   /** Make the status query report failure for every finished prompt, as the real sandbox sometimes does. */
   queryAlwaysFails = false;
+  /** Send the next N prompts but drop the connection instead of answering, like a gateway that times out. */
+  dropAnswers = 0;
   /** Reject the next N authenticated requests with 401, as if the token had been revoked. */
   revokeNext = 0;
   readonly #options: FakeOptions;
@@ -163,6 +165,11 @@ export class FakeDaraja {
         state: "open",
       };
       this.prompts.set(prompt.checkoutRequestId, prompt);
+      if (this.dropAnswers > 0) {
+        this.dropAnswers--;
+        req.socket.destroy();
+        return;
+      }
       json(res, 200, {
         MerchantRequestID: prompt.merchantRequestId,
         CheckoutRequestID: prompt.checkoutRequestId,

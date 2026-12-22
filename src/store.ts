@@ -81,6 +81,9 @@ CREATE TABLE IF NOT EXISTS callbacks (
 );
 `;
 
+/** A push that Daraja never answered: held for review, with no CheckoutRequestID to look it up by. */
+const UNANSWERED = "status = 'review' AND settled_by = 'push' AND checkout_request_id IS NULL";
+
 type Row = Record<string, string | number | null>;
 
 function toPayment(row: Row): Payment {
@@ -163,9 +166,32 @@ export class Store {
   /** The newest payment still waiting on this phone since the given time, if any. */
   openForPhone(phone: string, since: Date): Payment | undefined {
     const row = this.#db
-      .prepare("SELECT * FROM payments WHERE phone = ? AND status = 'pending' AND created_at >= ? ORDER BY created_at DESC LIMIT 1")
+      .prepare(`SELECT * FROM payments WHERE phone = ? AND (status = 'pending' OR (${UNANSWERED})) AND created_at >= ? ORDER BY created_at DESC LIMIT 1`)
       .get(phone, since.toISOString()) as Row | undefined;
     return row ? toPayment(row) : undefined;
+  }
+
+  /** Payments to this phone for this amount that Daraja hasn't answered for, so no CheckoutRequestID is known yet. */
+  unanswered(phone: string, amount: number, since: Date): Payment[] {
+    const rows = this.#db
+      .prepare(
+        `SELECT * FROM payments WHERE phone = ? AND amount = ? AND created_at >= ?
+           AND ((${UNANSWERED}) OR (status = 'pending' AND checkout_request_id IS NULL))`,
+      )
+      .all(phone, amount, since.toISOString()) as Row[];
+    return rows.map(toPayment);
+  }
+
+  /** Gives an unanswered payment the ids its callback came with, and makes it pending again so it can be settled. */
+  adopt(id: string, checkoutRequestId: string, merchantRequestId: string): Payment | undefined {
+    const result = this.#db
+      .prepare(
+        `UPDATE payments SET status = 'pending', settled_by = NULL, note = NULL, checkout_request_id = ?,
+           merchant_request_id = ?, updated_at = ?
+         WHERE id = ? AND ((${UNANSWERED}) OR (status = 'pending' AND checkout_request_id IS NULL))`,
+      )
+      .run(checkoutRequestId, merchantRequestId, this.#stamp(), id);
+    return Number(result.changes) === 1 ? this.get(id) : undefined;
   }
 
   /** Pending payments that Daraja accepted before the given time: candidates for a status query. */

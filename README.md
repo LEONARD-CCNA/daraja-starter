@@ -38,7 +38,9 @@ checkout page ──POST /payments──▶ server ──STK push──▶ Daraj
 1. **Start.** `POST /payments` checks the phone number (any common way of typing it), the amount, the account
    reference (12 characters at most) and the description (13 at most), saves the payment as pending and sends the
    push. An `Idempotency-Key` header makes a resent request return the same payment instead of a second prompt,
-   and a phone that already has a prompt open can't be sent another.
+   and a phone that already has a prompt open can't be sent another. If Daraja doesn't answer the push, the prompt
+   may still have gone out, so the customer isn't told to try again: the payment is held in `review`, a second prompt
+   is refused for two minutes, and a callback that turns up is matched to it by phone, amount and time.
 2. **Callback.** The callback URL carries a long random secret; a wrong one gets a 404. The raw body is written to
    the database before anything else, then Safaricom gets its acknowledgement at once so it doesn't retry. Then the
    payment it names is settled, once: a second copy of the same callback changes nothing.
@@ -83,7 +85,7 @@ You need Node 22.18 or newer.
 ```bash
 npm install          # only TypeScript and Node's types, for the typecheck
 npm run demo         # the whole flow with a fake Daraja: open http://localhost:3000
-npm test             # 41 tests, no network
+npm test             # 45 tests, no network
 npm run typecheck
 ```
 
@@ -115,7 +117,7 @@ Idempotency-Key: order-1042-attempt-1
 ```
 
 Returns `201` with the payment, `400` with a message for the customer if the input is wrong, `409` if the phone
-already has a prompt open, `429` after five requests in a minute, and `502` if Daraja refused the push.
+already has a prompt open, `429` after five requests in a minute, and `502` if Daraja refused the push or didn't answer it.
 
 ```http
 GET /payments/{id}
@@ -157,13 +159,14 @@ racing a status query, harmless.
 
 ## Tests
 
-`npm test` runs 41 tests against the fake Daraja, with no network and no Safaricom account:
+`npm test` runs 45 tests against the fake Daraja, with no network and no Safaricom account:
 
 - the STK password matches the example in Safaricom's documentation, and the timestamp is Nairobi time
 - one token shared by concurrent requests, renewed before it expires, replaced when Daraja refuses it
 - every way a prompt can end: paid, cancelled, wrong PIN, not enough money, unreachable, abandoned
 - a duplicate callback, a forged one, one for the wrong amount, one with the wrong secret, one from an address
   outside the allowlist, and one that isn't JSON at all
+- a push Daraja never answers: no second prompt, and its late callback finds the right payment
 - a lost callback settled by the status query, and a status query that never overturns a callback
 - idempotent retries, one open prompt per phone, the rate limit, and input a customer might get wrong
 - settings that Daraja would reject, caught at start-up
@@ -184,9 +187,8 @@ CI runs the typecheck and the tests on Node 22 and 24, then starts the demo and 
 - Only STK Push and its status query. No C2B, B2C or reversals.
 - The fake Daraja follows Safaricom's documentation, not every quirk of the real sandbox. Test against the sandbox
   before going live.
-- If Daraja doesn't answer a push at all, the payment is marked failed. In the rare case Daraja did send the prompt
-  and the customer pays, the callback arrives for a payment it doesn't know; it is kept in the `callbacks` table as
-  "unknown payment" for someone to match up.
+- When Daraja doesn't answer a push and the customer then cancels or ignores the prompt, the callback says nothing
+  about whose it was, so the payment stays in `review` for a person to close.
 - One server process: the rate limit lives in memory, and SQLite suits one machine.
 
 ## Licence
